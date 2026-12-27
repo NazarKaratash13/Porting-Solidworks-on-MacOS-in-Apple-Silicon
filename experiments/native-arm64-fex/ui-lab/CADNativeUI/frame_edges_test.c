@@ -17,6 +17,7 @@
 static HWND frame, child, dialog, host, mdi, document;
 static volatile LONG cursor_hit, frame_down, child_down, child_moves, sizemoves, take_capture, drop_capture;
 static int failed, off;
+static volatile LONG reset_menu;
 
 static void check( const char *name, int ok )
 {
@@ -46,8 +47,21 @@ static LRESULT CALLBACK frame_proc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp )
         if (hwnd == frame && child) MoveWindow( child, 0, 0, LOWORD( lp ), HIWORD( lp ), TRUE );
         if (drop_capture == 1 || drop_capture == 3) ReleaseCapture();  /* as SOLIDWORKS does */
         if (drop_capture == 3) Sleep( 250 );  /* a slow layout: the pointer goes on without the capture */
+        if (drop_capture == 4 || drop_capture == 5)
+        {
+            BOOL late = drop_capture == 5;
+            drop_capture = 0; /* SetMenu can send another WM_SIZE. */
+            if (late) Sleep( 250 );
+            reset_menu = SetMenu( hwnd, NULL );
+            if (!late) Sleep( 250 );
+        }
         if (drop_capture == 2) PostMessageA( hwnd, WM_APP, 0, 0 );
         break;
+    case WM_APP + 1:
+        SetCapture( hwnd );
+        if (GetCapture() == hwnd && SetMenu( hwnd, NULL ) && !GetCapture()) return 1;
+        ReleaseCapture();
+        return 0;
     case WM_APP:
         ReleaseCapture();
         break;
@@ -250,6 +264,43 @@ static DWORD WINAPI run( void *arg )
         check( name, same( &before, &after ) && child_moves );
         mouse( pt.x, pt.y, MOUSEEVENTF_LEFTUP );  /* ends a loop that hangs */
     }
+
+    /* SOLIDWORKS calls SetMenu(frame, NULL) during a resize. This goes
+     * through set_window_menu, independently of ReleaseCapture. */
+    for (i = 0; i < 2 * ARRAYSIZE(edges); i++)
+    {
+        unsigned int edge = i / 2;
+        int h = edges[edge].h, v = edges[edge].v;
+
+        reset();
+        GetWindowRect( frame, &before );
+        expect = before;
+        if (!off)
+        {
+            if (h < 0) expect.left -= 100;
+            if (h > 0) expect.right += 100;
+            if (v < 0) expect.top -= 80;
+            if (v > 0) expect.bottom += 80;
+        }
+        reset_menu = 0;
+        pt = at_edge( h, v, 0 );
+        mouse( pt.x, pt.y, 0 );
+        mouse( pt.x, pt.y, MOUSEEVENTF_LEFTDOWN );
+        drop_capture = 4 + i % 2;
+        mouse( pt.x + 20 * h, pt.y + 20 * v, 0 );
+        mouse( pt.x + 100 * h, pt.y + 80 * v, 0 );
+        mouse( pt.x + 100 * h, pt.y + 80 * v, MOUSEEVENTF_LEFTUP );
+        Sleep( 600 );
+        drop_capture = 0;
+        GetWindowRect( frame, &after );
+        sprintf( name, "%s edge outwards, SetMenu(NULL) %s layout", edges[edge].name, i % 2 ? "after" : "before" );
+        check( name, same( &expect, &after ) && (off ? !reset_menu : reset_menu) );
+        mouse( pt.x, pt.y, MOUSEEVENTF_LEFTUP );
+    }
+
+    reset();
+    check( "SetMenu(NULL) still releases capture outside resize",
+           SendMessageA( frame, WM_APP + 1, 0, 0 ) == 1 );
 
     reset();
     drag( at_edge( 1, 1, 0 ), -450, -340 );
