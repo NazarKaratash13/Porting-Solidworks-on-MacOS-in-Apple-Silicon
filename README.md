@@ -138,6 +138,10 @@ The app uses [MetalSharp Wine](https://github.com/MetalSharp/MetalSharp-Wine) v1
 
 Run the portable checks with `python3 tools/dev.py check`.
 
+## Acknowledgments
+
+Thanks to [@saudi2001](https://github.com/saudi2001) for tracking down the Retina startup race in WineMac, contributing the [fix shipped in v0.11.1](docs/RELEASE-v0.11.1.md) and sharing the [test that reproduces it](experiments/native-arm64-fex/ui-lab/tests/retina-startup/README.md).
+
 ## License
 
 The launcher and tools are [MIT licensed](LICENSE). The Wine patches keep the [Wine license (LGPL 2.1)](licenses/Wine-LGPL-2.1.txt), and the CADMetalGL patches keep the [WineMetalGL license (LGPL 3.0)](licenses/WineMetalGL-LGPL-3.0.txt). Edge smoothing follows [SMAA (MIT)](experiments/native-arm64-fex/licenses/SMAA-MIT.txt).

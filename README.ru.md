@@ -138,6 +138,10 @@ SOLIDWORKS 2025 (x86-64, Windows)
 
 Переносимые проверки: `python3 tools/dev.py check`.
 
+## Благодарности
+
+Спасибо [@saudi2001](https://github.com/saudi2001) за то, что нашёл причину сбоя масштабирования Retina при запуске WineMac, подготовил [исправление для v0.11.1](docs/RELEASE-v0.11.1.md#по-русски) и поделился [тестом для воспроизведения ошибки](experiments/native-arm64-fex/ui-lab/tests/retina-startup/README.md).
+
 ## Лицензия
 
 Лаунчер и инструменты распространяются по [лицензии MIT](LICENSE). Патчи Wine сохраняют [лицензию Wine (LGPL 2.1)](licenses/Wine-LGPL-2.1.txt), а патчи CADMetalGL сохраняют [лицензию WineMetalGL (LGPL 3.0)](licenses/WineMetalGL-LGPL-3.0.txt). Сглаживание рёбер сделано по [SMAA (MIT)](experiments/native-arm64-fex/licenses/SMAA-MIT.txt).

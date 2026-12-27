@@ -23,20 +23,13 @@ visible rectangle (left, top, right, bottom) in guest pixels. The example uses a
 point display at 2×, with a 39 point menu bar and a 49 point Dock.
 
 ```bash
-set -eu
+set -euo pipefail
+source ./area-group.sh
 : "${WINEPREFIX:?}" "${WINE:?}" "${WINESERVER:?}"
 tmp=$(mktemp -d)
 x86_64-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra -Werror area.c -o "$tmp/area.exe" -luser32 -lgdi32
-"$WINESERVER" -w
 for count in 1 3 6; do
-    pids=()
-    for ((i=0; i<count; i++)); do
-        (cd "$tmp" && "$WINE" area.exe) > "$tmp/$count-$i.out" &
-        pids+=("$!")
-    done
-    for pid in "${pids[@]}"; do wait "$pid"; done
-    "$WINESERVER" -w
-    cat "$tmp/$count-"*.out | python3 check.py "$count" 192 3600 2338 0 78 3600 2240
+    (cd "$tmp" && area_group "$count" "group-$count") | python3 check.py "$count" 192 3600 2338 0 78 3600 2240
 done
 ```
 
