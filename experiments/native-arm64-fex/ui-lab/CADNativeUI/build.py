@@ -104,6 +104,10 @@ def compile_driver(source, tools, stock, output, provenance=False):
         lock_patch = patch.with_name("winemac-flush-lock-order.patch")
         sp.run(["git", "apply", "--check", lock_patch], cwd=source, check=True)
         sp.run(["git", "apply", "--verbose", lock_patch], cwd=source, check=True)
+        # Publish only complete display snapshots to other processes on cold start.
+        retina_patch = patch.with_name("winemac-retina-startup.patch")
+        sp.run(["git", "apply", "--check", retina_patch], cwd=source, check=True)
+        sp.run(["git", "apply", "--verbose", retina_patch], cwd=source, check=True)
     if provenance:
         trace_patch = patch.with_name("surface-provenance.patch")
         sp.run(["git", "apply", "--check", trace_patch], cwd=source, check=True)

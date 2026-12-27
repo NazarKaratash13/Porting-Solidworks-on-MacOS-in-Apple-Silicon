@@ -92,7 +92,9 @@ def main():
             raise RuntimeError(f"{name} was not built against the pinned signed Wine")
 
     # A winemac.so built with winemac-flush-lock-order.patch reads CADNATIVEUI_FLUSH_TRYLOCK.
-    flush_trylock = b"CADNATIVEUI_FLUSH_TRYLOCK" in winemac.read_bytes()
+    driver = winemac.read_bytes()
+    flush_trylock = b"CADNATIVEUI_FLUSH_TRYLOCK" in driver
+    retina_startup = b"Initial Display Mode.tmp." in driver
     mshtml, user32 = args.mshtml.resolve(strict=True), args.user32.resolve(strict=True)
     ntdll_pe = args.ntdll_pe.resolve(strict=True) if args.ntdll_pe else None
     speed = {name: getattr(args, name).resolve(strict=True) for name in SPEED_PATCHES if getattr(args, name)}
@@ -144,7 +146,8 @@ def main():
         "winemac_patches": ["winemac-native-ui.patch", "winemac-foreground.patch", "winemac-partial-flush.patch",
                             "winemac-native-menu.patch", "winemac-native-menu-close.patch",
                             "winemac-documents.patch", "winemac-native-menu-target.patch"] + (
-                               ["winemac-flush-lock-order.patch"] if flush_trylock else []),
+                               ["winemac-flush-lock-order.patch"] if flush_trylock else []) + (
+                               ["winemac-retina-startup.patch"] if retina_startup else []),
         "win32u_patches": sorted(win32u_manifest.get("patches") or [win32u_manifest["patch"]]),
         "wineserver_patches": sorted(server_manifest["patches"]),
         "ntdll_patches": sorted(ntdll_manifest["patches"]),
