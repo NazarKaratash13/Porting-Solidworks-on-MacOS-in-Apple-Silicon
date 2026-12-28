@@ -120,6 +120,13 @@ The app uses [MetalSharp Wine](https://github.com/MetalSharp/MetalSharp-Wine) v1
 
 Run the portable checks with `python3 tools/dev.py check`.
 
+## Contributors
+
+**[@saudi2001](https://github.com/saudi2001)**
+
+- Diagnosed the WineMac Retina startup race and wrote the [fix shipped in v0.11.1](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/blob/43de6ab78ea29337f74f576e2984fb8e7717cb37/docs/RELEASE-v0.11.1.md) and its [cold-start test](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/pull/36#issuecomment-8074458001).
+- [Traced short window drags to a loss of mouse capture](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/pull/36#issuecomment-8066206334) and contributed the [win32u fix for `SetMenu(hwnd, NULL)` and 17 regression checks in PR #50](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/pull/50).
+
 ## License
 
 The launcher and tools are [MIT licensed](LICENSE). The Wine patches keep the [Wine license (LGPL 2.1)](licenses/Wine-LGPL-2.1.txt), and the CADMetalGL patches keep the [WineMetalGL license (LGPL 3.0)](licenses/WineMetalGL-LGPL-3.0.txt). Edge smoothing follows [SMAA (MIT)](experiments/native-arm64-fex/licenses/SMAA-MIT.txt).

@@ -120,6 +120,13 @@ SOLIDWORKS 2025 (x86-64, Windows)
 
 Переносимые проверки: `python3 tools/dev.py check`.
 
+## Участники разработки
+
+**[@saudi2001](https://github.com/saudi2001)**
+
+- Нашёл причину сбоя масштабирования Retina при запуске WineMac, написал [исправление для v0.11.1](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/blob/43de6ab78ea29337f74f576e2984fb8e7717cb37/docs/RELEASE-v0.11.1.md#по-русски) и [тест холодного запуска](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/pull/36#issuecomment-8074458001).
+- [Связал преждевременную остановку рамки окна с потерей захвата мыши](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/pull/36#issuecomment-8066206334). В [PR №50](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/pull/50) предложил исправление для `SetMenu(hwnd, NULL)` в win32u и добавил 17 регрессионных проверок.
+
 ## Лицензия
 
 Лаунчер и инструменты распространяются по [лицензии MIT](LICENSE). Патчи Wine сохраняют [лицензию Wine (LGPL 2.1)](licenses/Wine-LGPL-2.1.txt), а патчи CADMetalGL сохраняют [лицензию WineMetalGL (LGPL 3.0)](licenses/WineMetalGL-LGPL-3.0.txt). Сглаживание рёбер сделано по [SMAA (MIT)](experiments/native-arm64-fex/licenses/SMAA-MIT.txt).
