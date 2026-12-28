@@ -7,7 +7,7 @@
 
 Windows-версия SOLIDWORKS 2025 на Mac с Apple Silicon без виртуальной машины Windows. Работают RealView и Simulation, а файлы SOLIDWORKS открываются, просматриваются и вращаются в 3D прямо в Finder.
 
-**[Скачать для Mac](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/releases/latest/download/SOLIDWORKS-2025-AppleSilicon.dmg)** · [Все релизы](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/releases) · [Что нового в v0.11.1](docs/RELEASE-v0.11.1.md#по-русски) · [English](README.md)
+**[Скачать для Mac](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/releases/latest/download/SOLIDWORKS-2025-AppleSilicon.dmg)** · [Все релизы](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/releases) · [Что нового в v0.11.2](docs/RELEASE-v0.11.2.md#по-русски) · [English](README.md)
 
 ![Сборка из 733 компонентов с RealView, тенями и ambient occlusion на Apple M4](docs/assets/v060-mycnc-realview.jpg)
 
@@ -138,9 +138,12 @@ SOLIDWORKS 2025 (x86-64, Windows)
 
 Переносимые проверки: `python3 tools/dev.py check`.
 
-## Благодарности
+## Участники разработки
 
-Спасибо [@saudi2001](https://github.com/saudi2001) за то, что нашёл причину сбоя масштабирования Retina при запуске WineMac, подготовил [исправление для v0.11.1](docs/RELEASE-v0.11.1.md#по-русски) и поделился [тестом для воспроизведения ошибки](experiments/native-arm64-fex/ui-lab/tests/retina-startup/README.md).
+**[@saudi2001](https://github.com/saudi2001)**
+
+- Нашёл причину сбоя масштабирования Retina при запуске WineMac, написал [исправление для v0.11.1](docs/RELEASE-v0.11.1.md#по-русски) и [тест холодного запуска](experiments/native-arm64-fex/ui-lab/tests/retina-startup/README.md).
+- [Связал преждевременную остановку рамки окна с потерей захвата мыши](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/pull/36#issuecomment-8066206334). В [PR №50](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/pull/50) предложил исправление для `SetMenu(hwnd, NULL)` в win32u и добавил 17 регрессионных проверок.
 
 ## Лицензия
 

@@ -2,7 +2,7 @@
  * by all its edges and corners, and everything that must not change: the inside of the window, a drag
  * that began inside, mouse capture, a disabled or maximized frame, fixed and ordinary windows.
  * Also the documents (MDI) inside a window.
- * Moves the real pointer with SendInput: leave the mouse alone while it runs (about 40 s).
+ * Moves the real pointer with SendInput: leave the mouse alone while it runs (about 105 s).
  * Exit code: number of failed checks.  Expected with the patched win32u.so: 0 with
  * CADNATIVEUI_FRAME_EDGES=1; with "off" as argument and without the variable also 0 (as before the patch).
  *   x86_64-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra -Werror frame_edges_test.c -o frame_edges_test.exe -luser32 -lgdi32 */
@@ -17,6 +17,72 @@
 static HWND frame, child, dialog, host, mdi, document;
 static volatile LONG cursor_hit, frame_down, child_down, child_moves, sizemoves, take_capture, drop_capture;
 static int failed, off;
+static volatile LONG reset_menu;
+
+/* Each case runs on the window thread while a real SC_SIZE is in progress. */
+enum scenario { REPEAT, CHILD_RELEASE, CANCEL_DRAG, OTHER_MENU, FOCUS_CHILD, DISABLE_FRAME, NESTED_MOVE };
+static volatile LONG action = -1, observed, exits, child_released, menu_calls, menu_owned;
+static HANDLE handled;
+
+static BOOL idle_frame(void)
+{
+    GUITHREADINFO info = { .cbSize = sizeof(info) };
+    return GetGUIThreadInfo( GetWindowThreadProcessId( frame, NULL ), &info ) &&
+           !info.hwndCapture && !(info.flags & GUI_INMOVESIZE);
+}
+
+static void probe_size( HWND hwnd, LONG which )
+{
+    BOOL ok = GetCapture() == hwnd && (GetKeyState( VK_LBUTTON ) & 0x8000);
+    HMENU menu;
+    int i;
+
+    switch (which)
+    {
+    case REPEAT:
+        for (i = 0; i < 3; ++i)
+            ok = SetMenu( hwnd, NULL ) && GetCapture() == hwnd && ok;
+        break;
+    case CHILD_RELEASE:
+        SetCapture( child );
+        child_released = 0;
+        ok = ok && GetCapture() == child && SetMenu( hwnd, NULL ) && GetCapture() == child;
+        ok = ReleaseCapture() && !GetCapture() && child_released && ok;
+        break;
+    case CANCEL_DRAG:
+        ok = ok && SetMenu( hwnd, NULL ) && GetCapture() == hwnd;
+        break;
+    case OTHER_MENU:
+        menu = CreateMenu();
+        ok = ok && menu && SetMenu( hwnd, menu ) && GetMenu( hwnd ) == menu && !GetCapture();
+        if (menu)
+        {
+            SetMenu( hwnd, NULL );
+            DestroyMenu( menu );
+        }
+        break;
+    case FOCUS_CHILD:
+        SetFocus( child );
+        ok = ok && GetFocus() == child && SetMenu( hwnd, NULL ) && GetCapture() == hwnd;
+        SetFocus( hwnd );
+        break;
+    case DISABLE_FRAME:
+        EnableWindow( hwnd, FALSE );
+        ok = ok && !IsWindowEnabled( hwnd ) && SetMenu( hwnd, NULL ) && !GetCapture();
+        EnableWindow( hwnd, TRUE );
+        break;
+    case NESTED_MOVE:
+        /* ESC ends the inner SC_MOVE while the physical button is still down. */
+        PostMessageA( hwnd, WM_KEYDOWN, VK_ESCAPE, 1 );
+        SendMessageA( hwnd, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, GetMessagePos() );
+        SetCapture( hwnd );
+        ok = ok && GetCapture() == hwnd && SetMenu( hwnd, NULL ) && GetCapture() == hwnd;
+        break;
+    }
+    observed = ok;
+    SetEvent( handled );
+}
+
 
 static void check( const char *name, int ok )
 {
@@ -38,15 +104,37 @@ static LRESULT CALLBACK frame_proc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp )
     case WM_ENTERSIZEMOVE:
         sizemoves++;
         break;
+    case WM_EXITSIZEMOVE:
+        exits++;
+        break;
     case WM_GETMINMAXINFO:
         ((MINMAXINFO *)lp)->ptMinTrackSize.x = MIN_WIDTH;
         ((MINMAXINFO *)lp)->ptMinTrackSize.y = MIN_HEIGHT;
         return 0;
     case WM_SIZE:
         if (hwnd == frame && child) MoveWindow( child, 0, 0, LOWORD( lp ), HIWORD( lp ), TRUE );
-        if (drop_capture == 1) ReleaseCapture();  /* as SOLIDWORKS does */
+        if (hwnd == frame && action >= 0)
+            probe_size( hwnd, InterlockedExchange( &action, -1 ) );
+        if (drop_capture == 1 || drop_capture == 3) ReleaseCapture();  /* as SOLIDWORKS does */
+        if (drop_capture == 3) Sleep( 250 );  /* a slow layout: the pointer goes on without the capture */
+        if (drop_capture == 4 || drop_capture == 5)
+        {
+            BOOL late = drop_capture == 5;
+            drop_capture = 0; /* SetMenu can send another WM_SIZE. */
+            if (late) Sleep( 250 );
+            menu_calls++;
+            menu_owned = GetCapture() == hwnd;
+            reset_menu = SetMenu( hwnd, NULL );
+            menu_owned = menu_owned && GetCapture() == hwnd;
+            if (!late) Sleep( 250 );
+        }
         if (drop_capture == 2) PostMessageA( hwnd, WM_APP, 0, 0 );
         break;
+    case WM_APP + 1:
+        SetCapture( hwnd );
+        if (GetCapture() == hwnd && SetMenu( hwnd, NULL ) && !GetCapture()) return 1;
+        ReleaseCapture();
+        return 0;
     case WM_APP:
         ReleaseCapture();
         break;
@@ -61,6 +149,9 @@ static LRESULT CALLBACK child_proc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp )
     case WM_SETCURSOR:
         cursor_hit = HTCLIENT;
         return TRUE;
+    case WM_CAPTURECHANGED:
+        if (hwnd == child && !lp) child_released = 1;
+        break;
     case WM_LBUTTONDOWN:
         child_down++;
         if (take_capture) SetCapture( hwnd );
@@ -92,7 +183,7 @@ static void mouse( int x, int y, DWORD flags )
     input.mi.dwFlags = flags | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK | MOUSEEVENTF_MOVE;
     input.mi.dx = MulDiv( 2 * (x - left) + 1, 32768, width );
     input.mi.dy = MulDiv( 2 * (y - top) + 1, 32768, height );
-    SendInput( 1, &input, sizeof(input) );
+    if (SendInput( 1, &input, sizeof(input) ) != 1) ExitProcess( 250 );
     Sleep( 60 );
 }
 
@@ -110,9 +201,10 @@ static void drag( POINT from, int dx, int dy )
 static void reset( void )
 {
     ShowWindow( frame, SW_RESTORE );
-    SetWindowPos( frame, HWND_TOP, 150, 120, 500, 360, SWP_SHOWWINDOW );
+    /* low enough to grow upwards by 80 pixels below the menu bar of macOS */
+    SetWindowPos( frame, HWND_TOP, 150, 240, 500, 360, SWP_SHOWWINDOW );
     Sleep( 150 );
-    cursor_hit = frame_down = child_down = child_moves = sizemoves = 0;
+    cursor_hit = frame_down = child_down = child_moves = sizemoves = exits = 0;
 }
 
 static int same( const RECT *a, const RECT *b ) { return !memcmp( a, b, sizeof(*a) ); }
@@ -171,7 +263,7 @@ static DWORD WINAPI run( void *arg )
             drag( pt, dx, dy );
             GetWindowRect( frame, &after );
             sprintf( name, "drag of the %s edge, %s", edges[i].name, sign < 0 ? "larger" : "smaller" );
-            check( name, same( &expect, &after ) && sizemoves == !off && !GetCapture() );
+            check( name, same( &expect, &after ) && sizemoves == !off && idle_frame() );
             if (!same( &expect, &after ))
                 printf( "  expected %ld,%ld-%ld,%ld, have %ld,%ld-%ld,%ld\n", expect.left, expect.top, expect.right, expect.bottom,
                         after.left, after.top, after.right, after.bottom );
@@ -197,7 +289,7 @@ static DWORD WINAPI run( void *arg )
         drop_capture = 0;
         GetWindowRect( frame, &after );
         sprintf( name, "%s edge outwards, capture released %s", edges[i / 2].name, i % 2 ? "by a later message" : "in WM_SIZE" );
-        check( name, same( &expect, &after ) && !GetCapture() );
+        check( name, same( &expect, &after ) && idle_frame() );
         if (!same( &expect, &after ))
             printf( "  expected %ld,%ld-%ld,%ld, have %ld,%ld-%ld,%ld\n", expect.left, expect.top, expect.right, expect.bottom,
                     after.left, after.top, after.right, after.bottom );
@@ -207,6 +299,141 @@ static DWORD WINAPI run( void *arg )
         GetWindowRect( frame, &before );
         sprintf( name, "%s edge, the drag has ended", edges[i / 2].name );
         check( name, same( &before, &after ) && child_moves );
+    }
+
+    /* The rest of the drag, the button up included, comes while the layout runs without the capture. */
+    for (i = 0; i < ARRAYSIZE(edges); i++)
+    {
+        int h = edges[i].h, v = edges[i].v;
+
+        reset();
+        GetWindowRect( frame, &before );
+        expect = before;
+        if (!off)
+        {
+            if (h < 0) expect.left -= 100;
+            if (h > 0) expect.right += 100;
+            if (v < 0) expect.top -= 80;
+            if (v > 0) expect.bottom += 80;
+        }
+        pt = at_edge( h, v, 0 );
+        mouse( pt.x, pt.y, 0 );
+        mouse( pt.x, pt.y, MOUSEEVENTF_LEFTDOWN );
+        drop_capture = 3;
+        mouse( pt.x + 20 * h, pt.y + 20 * v, 0 );
+        mouse( pt.x + 100 * h, pt.y + 80 * v, 0 );
+        mouse( pt.x + 100 * h, pt.y + 80 * v, MOUSEEVENTF_LEFTUP );
+        Sleep( 900 );
+        drop_capture = 0;
+        GetWindowRect( frame, &after );
+        sprintf( name, "%s edge outwards, released during a slow layout", edges[i].name );
+        check( name, same( &expect, &after ) );
+        if (!same( &expect, &after ))
+            printf( "  expected %ld,%ld-%ld,%ld, have %ld,%ld-%ld,%ld\n", expect.left, expect.top, expect.right, expect.bottom,
+                    after.left, after.top, after.right, after.bottom );
+        child_moves = 0;
+        pt = at_edge( 0, 0, 0 );
+        mouse( pt.x, pt.y, 0 );
+        Sleep( 300 );
+        GetWindowRect( frame, &before );
+        sprintf( name, "%s edge, not sized after the button is up", edges[i].name );
+        check( name, same( &before, &after ) && child_moves );
+        mouse( pt.x, pt.y, MOUSEEVENTF_LEFTUP );  /* ends a loop that hangs */
+    }
+
+    /* SOLIDWORKS calls SetMenu(frame, NULL) during a resize. This goes
+     * through set_window_menu, independently of ReleaseCapture. */
+    for (i = 0; i < 2 * ARRAYSIZE(edges); i++)
+    {
+        unsigned int edge = i / 2;
+        int h = edges[edge].h, v = edges[edge].v;
+
+        reset();
+        GetWindowRect( frame, &before );
+        expect = before;
+        if (!off)
+        {
+            if (h < 0) expect.left -= 100;
+            if (h > 0) expect.right += 100;
+            if (v < 0) expect.top -= 80;
+            if (v > 0) expect.bottom += 80;
+        }
+        reset_menu = menu_calls = menu_owned = 0;
+        pt = at_edge( h, v, 0 );
+        mouse( pt.x, pt.y, 0 );
+        mouse( pt.x, pt.y, MOUSEEVENTF_LEFTDOWN );
+        drop_capture = 4 + i % 2;
+        mouse( pt.x + 20 * h, pt.y + 20 * v, 0 );
+        mouse( pt.x + 100 * h, pt.y + 80 * v, 0 );
+        mouse( pt.x + 100 * h, pt.y + 80 * v, MOUSEEVENTF_LEFTUP );
+        Sleep( 600 );
+        drop_capture = 0;
+        GetWindowRect( frame, &after );
+        sprintf( name, "%s edge outwards, SetMenu(NULL) %s layout", edges[edge].name, i % 2 ? "after" : "before" );
+        check( name, same( &expect, &after ) && (off ? !menu_calls : reset_menu && menu_calls == 1) );
+        if (!off)
+        {
+            sprintf( name, "%s owner and exit, reset %s layout", edges[edge].name, i % 2 ? "after" : "before" );
+            check( name, menu_owned && idle_frame() && exits == 1 && sizemoves == 1 );
+        }
+        mouse( pt.x, pt.y, MOUSEEVENTF_LEFTUP );
+    }
+
+    reset();
+    check( "SetMenu(NULL) still releases capture outside resize",
+           SendMessageA( frame, WM_APP + 1, 0, 0 ) == 1 );
+
+    if (!off)
+    {
+        static const char *names[] = { "three menu resets", "child releases to NULL", "Escape restores size",
+                                      "non-NULL menu releases", "focus moves to child", "modal disable",
+                                      "nested move restores outer guard" };
+        unsigned int which;
+        for (which = 0; which < ARRAYSIZE(names); ++which)
+        for (i = 0; i < (which == REPEAT ? 16u : which <= CANCEL_DRAG ? 8u : 1u); ++i)
+        {
+            unsigned int index = i % ARRAYSIZE(edges);
+            int h = edges[index].h, v = edges[index].v, sign = i >= ARRAYSIZE(edges) ? -1 : 1;
+            BOOL fired;
+            reset();
+            GetWindowRect( frame, &before );
+            expect = before;
+            pt = at_edge( h, v, 0 );
+            mouse( pt.x, pt.y, 0 );
+            mouse( pt.x, pt.y, MOUSEEVENTF_LEFTDOWN );
+            ResetEvent( handled );
+            observed = 0;
+            InterlockedExchange( &action, which );
+            mouse( pt.x + sign * h * 20, pt.y + sign * v * 20, 0 );
+            fired = WaitForSingleObject( handled, 1500 ) == WAIT_OBJECT_0;
+            InterlockedExchange( &action, -1 );
+            if (which == CANCEL_DRAG)
+            {
+                INPUT keys[2] = {0};
+                keys[0].type = keys[1].type = INPUT_KEYBOARD;
+                keys[0].ki.wVk = keys[1].ki.wVk = VK_ESCAPE;
+                keys[1].ki.dwFlags = KEYEVENTF_KEYUP;
+                if (SendInput( 2, keys, sizeof(INPUT) ) != 2) fired = FALSE;
+                Sleep( 120 );
+            }
+            else
+            {
+                mouse( pt.x + sign * h * 60, pt.y + sign * v * 40, 0 );
+                if (h < 0) expect.left -= sign * 60;
+                if (h > 0) expect.right += sign * 60;
+                if (v < 0) expect.top -= sign * 40;
+                if (v > 0) expect.bottom += sign * 40;
+            }
+            mouse( pt.x + sign * h * 60, pt.y + sign * v * 40, MOUSEEVENTF_LEFTUP );
+            Sleep( 150 );
+            GetWindowRect( frame, &after );
+            sprintf( name, "%s %s %s", names[which], edges[index].name, sign > 0 ? "out" : "in" );
+            check( name, fired && observed && idle_frame() && exits == sizemoves && exits >= 1 &&
+                   (which > CANCEL_DRAG || same( &expect, &after )) );
+            if (!fired || !observed || !idle_frame() || exits != sizemoves)
+                printf( "  fired=%d observed=%ld idle=%d enter=%ld exit=%ld\n",
+                        fired, observed, idle_frame(), sizemoves, exits );
+        }
     }
 
     reset();
@@ -360,6 +587,8 @@ int main( int argc, char **argv )
     host = CreateWindowA( "frame_edges_host", "documents", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 100, 80, 800, 600, 0, 0, 0, 0 );
     mdi = CreateWindowA( "mdiclient", 0, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 780, 560, host, 0, 0, &ccs );
     document = CreateMDIWindowA( "frame_edges_document", "document", 0, 100, 80, 400, 300, mdi, 0, 0 );
+    handled = CreateEventA( NULL, TRUE, FALSE, NULL );
+    if (!handled) return 251;
     ShowWindow( frame, SW_SHOWNORMAL );
     thread = CreateThread( 0, 0, run, 0, 0, 0 );
     for (;;)
@@ -368,5 +597,6 @@ int main( int argc, char **argv )
         if (MsgWaitForMultipleObjects( 1, &thread, FALSE, INFINITE, QS_ALLINPUT ) == WAIT_OBJECT_0) break;
     }
     GetExitCodeThread( thread, &code );
+    CloseHandle( handled );
     return failed;
 }

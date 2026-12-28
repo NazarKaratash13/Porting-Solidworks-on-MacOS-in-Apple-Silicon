@@ -101,7 +101,7 @@ def added_lines():
 
 
 def function(source, name):
-    found = re.search(rf"^static \w+ {name}\(.*?^}}$", source, re.M | re.S)
+    found = re.search(rf"^(?:static )?\w+ {name}\(.*?^}}$", source, re.M | re.S)
     if not found:
         raise AssertionError(f"{name} is not in {PATCH.name}")
     return found[0]
@@ -133,12 +133,104 @@ class FrameEdgeTests(unittest.TestCase):
         patch = PATCH.read_text()
         self.assertRegex(patch, r"(?s)window_from_point\( next.*\+ +if \(\(frame = frame_edge_from_point")
 
-    def test_sizing_loop_takes_a_lost_capture_back(self):
+    def test_sized_window_keeps_the_capture(self):
         source = added_lines()
-        body = function(source, "keep_size_capture")
-        self.assertLess(body.index("VK_LBUTTON"), body.index("set_capture_window"))
-        self.assertIn("if (!enabled || get_capture()", body)
-        self.assertRegex(PATCH.read_text(), r"\+ +if \(syscommand == SC_SIZE\) keep_size_capture\( hwnd \);\n +if \(!NtUserGetMessage")
+        body = function(source, "is_frame_size_drag")
+        for condition in ("is_current_thread_window", "is_window_enabled", "VK_LBUTTON"):
+            self.assertIn(condition, body)
+        self.assertNotIn("set_capture_window", body)
+        patch = PATCH.read_text()
+        self.assertIn("if (is_frame_size_drag( get_capture() )) return TRUE;", patch)
+        self.assertIn("if (get_capture() == hwnd && (handle || !is_frame_size_drag( hwnd )))", patch)
+        self.assertIn("is_frame_size_drag( hwnd ) && !get_capture())\n+            set_capture_window( hwnd, GUI_INMOVESIZE, NULL );", patch)
+        self.assertNotIn("static HWND sized_window", patch)
+        self.assertIn("hwnd == get_user_thread_info()->sized_window", body)
+        self.assertIn("info->sized_window = 0;\n         sys_command_size_move( hwnd, wparam );\n+        info->sized_window = previous;", patch)
+        self.assertIn("syscommand == SC_SIZE && frame_edges_enabled()", patch)
+        self.assertIn("sized_window = 0;\n     set_capture_window( 0, GUI_INMOVESIZE", patch)
+
+    def test_capture_ownership_and_nested_gui_threads(self):
+        compiler = shutil.which("cc")
+        if not compiler:
+            self.skipTest("no C compiler")
+        source = added_lines()
+        patch = PATCH.read_text()
+        # Compile the actual guard and the decision sites, including the surrounding
+        # context lines in the Wine patch. A missing hook must fail extraction.
+        def statement(start):
+            return next(line[1:] for line in patch.splitlines() if line.startswith("+" + start))
+        menu = statement("    if (get_capture() == hwnd && (handle")
+        release = statement("    if (is_frame_size_drag( get_capture() ))")
+        recover = statement("        if (is_frame_size_drag( hwnd )")
+        context = patch[patch.index("+        HWND previous = info->sized_window;"):]
+        context = context[:context.index("+        info->sized_window = previous;") + len("+        info->sized_window = previous;")]
+        wrapper = "\n".join(line[1:] for line in context.splitlines())
+        code = r"""
+#include <assert.h>
+#include <pthread.h>
+#include <stddef.h>
+typedef int BOOL, HWND;
+enum {TRUE=1, VK_LBUTTON=1};
+struct user_thread_info { HWND sized_window; };
+static _Thread_local struct user_thread_info info_tls;
+static _Thread_local int enabled, down, current, owner;
+static struct user_thread_info *get_user_thread_info(void) { return &info_tls; }
+static int is_current_thread_window(HWND w) { return current == w; }
+static int is_window_enabled(HWND w) { return w && enabled; }
+static int NtUserGetKeyState(int key) { assert(key == VK_LBUTTON); return down<<15; }
+static HWND get_capture(void) { return owner; }
+""" + function(source, "is_frame_size_drag") + """
+static void set_menu(HWND hwnd, int handle) {
+""" + menu + """
+        owner = 0;
+}
+static BOOL release(void) {
+""" + release + """
+    owner = 0; return TRUE;
+}
+static void recover(HWND hwnd) {
+""" + recover + """
+            owner = hwnd;
+}
+static void sys_command_size_move(HWND w,int wp) {
+    assert(!info_tls.sized_window);
+    if(wp) info_tls.sized_window = w;
+}
+static void nested(HWND hwnd,int wparam) {
+    struct user_thread_info *info = get_user_thread_info();
+""" + wrapper + """
+}
+static void *second(void *unused) {
+    assert(!info_tls.sized_window);
+    info_tls.sized_window = current = 2; enabled = down = 1;
+    assert(is_frame_size_drag(2) && !is_frame_size_drag(1));
+    nested(3,1); nested(3,0);
+    assert(is_frame_size_drag(2));
+    return unused;
+}
+int main(void) {
+    pthread_t tid;
+    info_tls.sized_window = current = 1; enabled = down = 1;
+    assert(!pthread_create(&tid, NULL, second, NULL));
+    assert(!pthread_join(tid, NULL));
+    assert(is_frame_size_drag(1));
+    for (int w=0;w<3;w++) for(int c=0;c<3;c++)
+    for(int e=0;e<2;e++) for(int d=0;d<2;d++)
+    for(int t=1;t<=2;t++) for(int h=0;h<2;h++) {
+        info_tls.sized_window=w; current=t; enabled=e; down=d;
+        int guard=w==1 && t==1 && e && d;
+        owner=c; set_menu(1,h); assert(owner==(c==1 && (h || !guard) ? 0 : c));
+        owner=c; release(); assert(owner==(c && c==w && t==w && e && d ? c : 0));
+        owner=c; recover(1); assert(owner==(!c && guard ? 1 : c));
+    }
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as work:
+            exe = Path(work) / "capture"
+            subprocess.run([compiler, "-std=c11", "-Wall", "-Werror", "-pthread", "-x", "c",
+                            "-", "-o", exe], input=code, text=True, check=True)
+            subprocess.run([exe], check=True)
 
     def test_patch_is_built_and_switched_on(self):
         self.assertIn(f'"{PATCH.name}"', (UI / "build_win32u.py").read_text())

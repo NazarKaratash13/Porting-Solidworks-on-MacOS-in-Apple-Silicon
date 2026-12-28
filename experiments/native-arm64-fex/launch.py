@@ -892,29 +892,33 @@ def sw_compat_runtime(config, stock):
 
 
 @contextmanager
-def temporary_bundled_gecko(reg, runtime, drive):
+def temporary_bundled_gecko(reg, runtime, drive, *, optional=False):
+    """Expose the runtime's HTML engine to the guest for this session only."""
     source = runtime / "share/wine/gecko/wine-gecko-2.47.4-x86_64"
-    if (source.resolve(strict=True) != source or not (source / "xul.dll").is_file()
-            or (source / "VERSION").read_text() != "Wine Gecko 2.47.4"):
-        raise RuntimeError("Unexpected bundled Wine Gecko")
-    parent = r"HKLM\Software\Wine\MSHTML"
-    key = parent + r"\2.47.4"
-    if reg.run("query", key, missing=True) is not None:
-        raise RuntimeError("A Gecko registration already exists in the experimental slot")
-    restore_key = key if reg.run("query", parent, missing=True) is not None else parent
+    key = r"HKLM\Software\Wine\MSHTML\2.47.4"
+    try:
+        valid = (source.resolve(strict=True) == source and (source / "xul.dll").is_file()
+                 and not (source / "xul.dll").is_symlink()
+                 and (source / "VERSION").read_bytes() == b"Wine Gecko 2.47.4")
+    except (OSError, RuntimeError):
+        valid = False
+    if not valid:
+        if not optional:
+            raise RuntimeError("Unexpected bundled Wine Gecko")
+        yield
+        return
+    if reg.run("query", key, "/v", "GeckoPath", missing=True) is not None:
+        if not optional:
+            raise RuntimeError("A Gecko registration already exists in the experimental slot")
+        yield
+        return
     with tempfile.TemporaryDirectory(prefix="SWV3Gecko-", dir=drive) as temp:
         folder = Path(temp)
         (folder / "Gecko").symlink_to(source, target_is_directory=True)
         guest = fr"C:\{folder.name}\Gecko"
-        try:
-            reg.run("add", key, "/v", "GeckoPath", "/t", "REG_SZ", "/d", guest, "/f")
-            if reg.value(key, "GeckoPath") != guest:
-                raise RuntimeError("Temporary Gecko registration failed readback")
+        # Restore just our value. Never delete MSHTML settings written by the guest.
+        with temporary_registry_value(reg, key, "GeckoPath", "REG_SZ", guest):
             yield
-        finally:
-            reg.run("delete", restore_key, "/f", missing=True)
-            if reg.run("query", restore_key, missing=True) is not None:
-                raise RuntimeError("Could not verify temporary Gecko registration rollback")
 
 
 SESSION_OVER = 10  # cadnativeui_bridge.c: the user has quit and the main window is gone
@@ -1192,6 +1196,8 @@ def main():
             reg.import_lines(preferences, prefix / "drive_c")
         if args.taskpane_candidate or args.taskpane_gecko:
             stack.enter_context(temporary_bundled_gecko(reg, runtime, prefix / "drive_c"))
+        elif release and not args.check_profile and cfg.get("taskpane_gecko", True):
+            stack.enter_context(temporary_bundled_gecko(reg, runtime, prefix / "drive_c", optional=True))
         if not (args.initialize_adapter or native_ui):
             stack.enter_context(graphics_profile(reg, prefix / "drive_c", optional=bool(release)))
         if release and args.render_system and not args.check_profile:

@@ -1,0 +1,16 @@
+{
+  "en": "Window resizing follows the pointer more reliably. Drag the Task Pane to the right edge to fold it, then click a tab to reopen it. SOLIDWORKS Resources uses the HTML engine included with compatible Wine runtimes.",
+  "ru": "При изменении размера края окна точнее следуют за курсором. Потяните правую панель до края окна, чтобы оставить только значки. Щелчок по вкладке вернёт содержимое. Для страницы ресурсов используется встроенный в совместимые сборки Wine движок HTML.",
+  "uk": "Під час зміни розміру краї вікна точніше слідують за вказівником. Перетягніть панель завдань до правого краю, щоб згорнути її, і натисніть вкладку, щоб відкрити знову. Для сторінки ресурсів використовується рушій HTML із сумісних збірок Wine.",
+  "de": "Beim Ändern der Fenstergröße folgen die Ränder dem Zeiger zuverlässiger. Ziehen Sie den Task-Fensterbereich zum rechten Rand, um ihn einzuklappen. Ein Klick auf eine Registerkarte öffnet ihn wieder. SOLIDWORKS Ressourcen nutzt die HTML-Engine kompatibler Wine-Versionen.",
+  "fr": "Les bords de la fenêtre suivent mieux le pointeur. Faites glisser le volet des tâches vers le bord droit pour le réduire, puis cliquez sur un onglet pour le rouvrir. Les ressources SOLIDWORKS utilisent le moteur HTML des versions compatibles de Wine.",
+  "es": "Los bordes de la ventana siguen mejor al puntero. Arrastre el Panel de tareas al borde derecho para contraerlo y haga clic en una pestaña para abrirlo de nuevo. Los recursos de SOLIDWORKS usan el motor HTML de las versiones compatibles de Wine.",
+  "it": "I bordi della finestra seguono meglio il puntatore. Trascina il Task Pane sul bordo destro per ridurlo e fai clic su una scheda per riaprirlo. Le risorse di SOLIDWORKS usano il motore HTML delle versioni compatibili di Wine.",
+  "pt-BR": "As bordas da janela acompanham melhor o ponteiro. Arraste o Painel de Tarefas até a borda direita para recolhê-lo e clique em uma aba para reabri-lo. Os recursos do SOLIDWORKS usam o mecanismo HTML das versões compatíveis do Wine.",
+  "pl": "Krawędzie okna dokładniej podążają za wskaźnikiem. Przeciągnij okienko zadań do prawej krawędzi, aby je zwinąć. Kliknij kartę, aby je otworzyć. Zasoby SOLIDWORKS korzystają z silnika HTML dołączonego do zgodnych wersji Wine.",
+  "fi": "Ikkunan reunat seuraavat osoitinta tarkemmin. Pienennä tehtäväruutu vetämällä se oikeaan reunaan ja avaa se uudelleen napsauttamalla välilehteä. SOLIDWORKS Resources käyttää yhteensopivien Wine-versioiden HTML-moottoria.",
+  "ja": "ウィンドウのサイズ変更時に枠がポインターに追従しやすくなりました。タスク パネルを右端にドラッグすると折りたたまれ、タブをクリックすると再び開きます。SOLIDWORKS リソースでは、対応する Wine に付属の HTML エンジンを使用します。",
+  "ko": "창 크기를 조절할 때 테두리가 포인터를 더 정확히 따라갑니다. 작업 창을 오른쪽 가장자리로 끌어 접고 탭을 클릭해 다시 열 수 있습니다. SOLIDWORKS 리소스는 호환되는 Wine 버전에 포함된 HTML 엔진을 사용합니다.",
+  "zh-Hans": "调整窗口大小时，边框能更准确地跟随指针。将任务窗格拖至右边缘即可折叠，单击选项卡即可重新打开。SOLIDWORKS 资源使用兼容版 Wine 自带的 HTML 引擎。",
+  "zh-Hant": "調整視窗大小時，邊框能更準確地跟隨指標。將工作窗格拖曳至右側邊緣即可摺疊，按一下索引標籤即可重新開啟。SOLIDWORKS 資源使用相容版 Wine 內建的 HTML 引擎。"
+}

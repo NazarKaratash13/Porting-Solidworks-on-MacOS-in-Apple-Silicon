@@ -7,7 +7,7 @@
 
 Run the Windows edition of SOLIDWORKS 2025 on a Mac with Apple Silicon, without a Windows virtual machine. RealView and Simulation work, and SOLIDWORKS files open, preview and turn in 3D in Finder.
 
-**[Download for Mac](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/releases/latest/download/SOLIDWORKS-2025-AppleSilicon.dmg)** · [All releases](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/releases) · [What's new in v0.11.1](docs/RELEASE-v0.11.1.md) · [Русская версия](README.ru.md)
+**[Download for Mac](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/releases/latest/download/SOLIDWORKS-2025-AppleSilicon.dmg)** · [All releases](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/releases) · [What's new in v0.11.2](docs/RELEASE-v0.11.2.md) · [Русская версия](README.ru.md)
 
 ![An assembly of 733 components with RealView, shadows and ambient occlusion on an Apple M4](docs/assets/v060-mycnc-realview.jpg)
 
@@ -138,9 +138,12 @@ The app uses [MetalSharp Wine](https://github.com/MetalSharp/MetalSharp-Wine) v1
 
 Run the portable checks with `python3 tools/dev.py check`.
 
-## Acknowledgments
+## Contributors
 
-Thanks to [@saudi2001](https://github.com/saudi2001) for tracking down the Retina startup race in WineMac, contributing the [fix shipped in v0.11.1](docs/RELEASE-v0.11.1.md) and sharing the [test that reproduces it](experiments/native-arm64-fex/ui-lab/tests/retina-startup/README.md).
+**[@saudi2001](https://github.com/saudi2001)**
+
+- Diagnosed the WineMac Retina startup race and wrote the [fix shipped in v0.11.1](docs/RELEASE-v0.11.1.md) and its [cold-start test](experiments/native-arm64-fex/ui-lab/tests/retina-startup/README.md).
+- [Traced short window drags to a loss of mouse capture](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/pull/36#issuecomment-8066206334) and contributed the [win32u fix for `SetMenu(hwnd, NULL)` and 17 regression checks in PR #50](https://github.com/NazarKaratash13/Porting-Solidworks-on-MacOS-in-Apple-Silicon/pull/50).
 
 ## License
 

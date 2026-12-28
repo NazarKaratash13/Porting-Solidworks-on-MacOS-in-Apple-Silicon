@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from launch import (FONT_REPLACEMENTS, NEW_UNITS, mapped_drive, RELEASE_MODULES, SESSION_OVER, VENDOR, WINE_MODULES, WINE_SERVER, Registry, digest, lock, module_path,
-                    realview_profile, release_tree, select_language, wait_for_exit)
+                    realview_profile, release_tree, select_language, temporary_bundled_gecko, wait_for_exit)
 from launcher_runtime import (SESSION_FILE, LaunchSteps, daily_usage, publish_session, save_usage,
                               session_bridge, temporary_registry_value)
 
@@ -35,6 +35,66 @@ class FakeRegistry:
 
 
 class LauncherRuntimeTests(unittest.TestCase):
+    def gecko_tree(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name).resolve()
+        source = base / "share/wine/gecko/wine-gecko-2.47.4-x86_64"
+        source.mkdir(parents=True)
+        (source / "xul.dll").touch()
+        (source / "VERSION").write_text("Wine Gecko 2.47.4")
+        drive = base / "drive_c"
+        drive.mkdir()
+        return base, source, drive
+
+    def test_resources_html_registration_scoped_to_session(self):
+        runtime, source, drive = self.gecko_tree()
+        key = r"HKLM\Software\Wine\MSHTML\2.47.4"
+        other = {(key, "KeepMe"): ("REG_SZ", "other")}
+        reg = FakeRegistry(other)
+        with self.assertRaisesRegex(RuntimeError, "guest quit"):
+            with temporary_bundled_gecko(reg, runtime, drive, optional=True):
+                kind, path = reg.entry(key, "GeckoPath")
+                self.assertEqual(kind, "REG_SZ")
+                self.assertTrue(path.startswith("C:\\SWV3Gecko-"))
+                self.assertEqual(drive.joinpath(*path.split("\\")[1:]).resolve(strict=True), source)
+                raise RuntimeError("guest quit")
+        self.assertEqual(reg.values, other)
+        self.assertEqual(list(drive.iterdir()), [])
+
+    def test_resources_preserve_existing_and_changed_registration(self):
+        runtime, _, drive = self.gecko_tree()
+        slot = r"HKLM\Software\Wine\MSHTML\2.47.4", "GeckoPath"
+        custom = ("REG_SZ", r"C:\Existing")
+        reg = FakeRegistry({slot: custom})
+        with temporary_bundled_gecko(reg, runtime, drive, optional=True):
+            self.assertEqual(list(drive.iterdir()), [])
+            self.assertEqual(reg.values[slot], custom)
+        self.assertEqual(reg.values[slot], custom)
+        reg = FakeRegistry()
+        with temporary_bundled_gecko(reg, runtime, drive, optional=True):
+            reg.values[slot] = custom
+        self.assertEqual(reg.values[slot], custom)
+        self.assertEqual(list(drive.iterdir()), [])
+
+    def test_resources_missing_or_incompatible_engine_does_not_block_release(self):
+        runtime, source, drive = self.gecko_tree()
+        reg = FakeRegistry()
+        for filename in ("VERSION", "xul.dll"):
+            path = source / filename
+            original = path.read_bytes()
+            if filename == "VERSION":
+                path.write_bytes(b"Wine Gecko 1")
+            else:
+                path.unlink()
+            with temporary_bundled_gecko(reg, runtime, drive, optional=True):
+                self.assertFalse(reg.values)
+                self.assertEqual(list(drive.iterdir()), [])
+            with self.assertRaisesRegex(RuntimeError, "Unexpected bundled Wine Gecko"):
+                with temporary_bundled_gecko(reg, runtime, drive):
+                    self.fail("laboratory mode requires the pinned engine")
+            path.write_bytes(original)
+
     def test_auto_selects_an_installed_locale_in_preference_order(self):
         self.assertEqual(select_language(["uk-UA", "ru-US", "en-US"], {"english", "russian"}), "russian")
         self.assertEqual(select_language(["zh-Hant-HK"], {"chinese-simplified", "chinese"}), "chinese")
