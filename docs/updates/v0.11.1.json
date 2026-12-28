@@ -1,0 +1,16 @@
+{
+  "en": "Fixed a startup issue that could halve the desktop work area on Retina displays and prevent the SOLIDWORKS window from reaching the edge of the screen.",
+  "ru": "Исправлена ошибка запуска на экранах Retina. Из-за неё рабочая область могла уменьшиться вдвое и окно SOLIDWORKS не удавалось растянуть до края экрана.",
+  "uk": "Виправлено помилку запуску на дисплеях Retina, через яку робоча область могла зменшитися вдвічі, а вікно SOLIDWORKS не вдавалося розтягнути до краю екрана.",
+  "de": "Ein Startfehler auf Retina-Displays wurde behoben. Er konnte die Arbeitsfläche halbieren und verhindern, dass sich das SOLIDWORKS-Fenster bis zum Bildschirmrand ziehen ließ.",
+  "fr": "Correction d’un problème au démarrage sur les écrans Retina. La zone de travail pouvait être réduite de moitié, empêchant d’agrandir la fenêtre SOLIDWORKS jusqu’au bord de l’écran.",
+  "es": "Se corrigió un error al iniciar en pantallas Retina que podía reducir a la mitad el área de trabajo e impedir ampliar la ventana de SOLIDWORKS hasta el borde de la pantalla.",
+  "it": "Corretto un errore all’avvio sui display Retina che poteva dimezzare l’area di lavoro e impedire di estendere la finestra di SOLIDWORKS fino al bordo dello schermo.",
+  "pt-BR": "Corrigimos um erro na inicialização em telas Retina que podia reduzir a área de trabalho pela metade e impedir que a janela do SOLIDWORKS fosse ampliada até a borda da tela.",
+  "pl": "Usunięto błąd uruchamiania na ekranach Retina, który mógł zmniejszyć obszar roboczy o połowę i uniemożliwić rozciągnięcie okna SOLIDWORKS do krawędzi ekranu.",
+  "fi": "Korjattu Retina-näyttöjen käynnistysvirhe, joka saattoi puolittaa työalueen ja estää SOLIDWORKS-ikkunan venyttämisen näytön reunaan asti.",
+  "ja": "Retina ディスプレイで起動時に作業領域が半分になり、SOLIDWORKS ウィンドウを画面の端まで広げられないことがある問題を修正しました。",
+  "ko": "Retina 디스플레이에서 시작 시 작업 영역이 절반으로 줄어들어 SOLIDWORKS 창을 화면 가장자리까지 늘릴 수 없던 문제를 수정했습니다.",
+  "zh-Hans": "修复了在 Retina 显示屏上启动时工作区可能缩小一半，导致 SOLIDWORKS 窗口无法拉伸到屏幕边缘的问题。",
+  "zh-Hant": "修正了在 Retina 顯示器上啟動時工作區可能縮小一半，導致 SOLIDWORKS 視窗無法拉伸到螢幕邊緣的問題。"
+}

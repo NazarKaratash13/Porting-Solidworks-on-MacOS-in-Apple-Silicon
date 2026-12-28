@@ -1,0 +1,98 @@
+WineMac: publish the original display modes together on cold start.
+Contributed by saudi2001 in PR #36, issuecomment-8074458001.
+
+--- a/dlls/winemac.drv/display.c
++++ b/dlls/winemac.drv/display.c
+@@ -225,13 +225,15 @@
+
+ static void init_original_display_mode(void)
+ {
+-    BOOL success = FALSE;
+-    HKEY mac_driver_hkey, parent_hkey;
+-    DWORD disposition;
++    UNICODE_STRING final_name = {sizeof(initial_mode_keyW), sizeof(initial_mode_keyW), (WCHAR *)initial_mode_keyW};
++    HKEY mac_driver_hkey, parent_hkey, published;
++    WCHAR pendingW[64];
++    char pending[64];
++    DWORD disposition, pending_len;
+     struct macdrv_monitor *monitors = NULL;
+     int num_monitors = 0, i;
+
+-    if (inited_original_display_mode)
++    if (__atomic_load_n(&inited_original_display_mode, __ATOMIC_ACQUIRE))
+         return;
+
+     /* @@ Wine registry key: HKLM\Software\Wine\Mac Driver */
+@@ -241,38 +243,53 @@
+         return;
+
+     /* @@ Wine registry key: HKLM\Software\Wine\Mac Driver\Initial Display Mode */
+-    if (!(parent_hkey = reg_create_key(mac_driver_hkey, initial_mode_keyW, sizeof(initial_mode_keyW),
+-                                       REG_OPTION_VOLATILE, &disposition)))
+-    {
+-        parent_hkey = NULL;
+-        goto fail;
+-    }
++    if ((published = reg_open_key(mac_driver_hkey, initial_mode_keyW, sizeof(initial_mode_keyW))))
++        goto done;
+
+-    /* If we didn't create a new key, then it already existed.  Something already stored
+-       the initial display mode since Wine was started.  We don't want to overwrite it. */
++    /* Another process can check Retina mode as soon as it sees the key.
++       Build the complete snapshot privately, then publish it in one server
++       request. NtRenameKey does not replace an existing snapshot. */
++    snprintf(pending, sizeof(pending), "Initial Display Mode.tmp.%08x.%08x",
++             (unsigned int)GetCurrentProcessId(), (unsigned int)GetCurrentThreadId());
++    pending_len = asciiz_to_unicode(pendingW, pending) - sizeof(WCHAR);
++    parent_hkey = reg_create_key(mac_driver_hkey, pendingW, pending_len,
++                                 REG_OPTION_VOLATILE, &disposition);
++    if (!parent_hkey)
++        goto done;
+     if (disposition != REG_CREATED_NEW_KEY)
++    {
++        NtClose(parent_hkey);
+         goto done;
++    }
+
+-    if (macdrv_get_monitors(kCGNullDirectDisplay, &monitors, &num_monitors))
+-        goto fail;
++    if (macdrv_get_monitors(kCGNullDirectDisplay, &monitors, &num_monitors) || !num_monitors)
++        goto discard;
+
+     for (i = 0; i < num_monitors; i++)
+     {
+         if (CGDisplayMirrorsDisplay(monitors[i].id) != kCGNullDirectDisplay)
+             continue;
+         if (!write_display_settings(parent_hkey, monitors[i].id))
+-            goto fail;
++            goto discard;
+     }
+
+-done:
+-    success = TRUE;
++    if (!NtRenameKey(parent_hkey, &final_name))
++    {
++        published = parent_hkey;
++        goto done;
++    }
+
+-fail:
+-    macdrv_free_monitors(monitors, num_monitors);
++discard:
++    /* Only discard our own temporary key. A concurrent publisher may have won. */
+     NtClose(parent_hkey);
+-    if (!success && parent_hkey)
+-        reg_delete_tree(mac_driver_hkey, initial_mode_keyW, sizeof(initial_mode_keyW));
++    reg_delete_tree(mac_driver_hkey, pendingW, pending_len);
++    published = reg_open_key(mac_driver_hkey, initial_mode_keyW, sizeof(initial_mode_keyW));
++done:
++    macdrv_free_monitors(monitors, num_monitors);
+     NtClose(mac_driver_hkey);
+-    if (success)
+-        inited_original_display_mode = TRUE;
++    if (published)
++    {
++        NtClose(published);
++        __atomic_store_n(&inited_original_display_mode, TRUE, __ATOMIC_RELEASE);
++    }
+ }
