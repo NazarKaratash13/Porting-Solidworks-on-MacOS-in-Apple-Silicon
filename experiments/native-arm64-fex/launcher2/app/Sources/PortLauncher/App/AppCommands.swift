@@ -8,7 +8,14 @@ struct AppCommands: Commands {
     var body: some Commands {
         let t = model.t
         CommandGroup(replacing: .appInfo) {
-            Button(t("menu.about")) { NSApp.orderFrontStandardAboutPanel(nil) }
+            Button(t("menu.about")) {
+                let credits = NSMutableAttributedString(string: "NazarKaratash13 · Apple Silicon\nsaudi2001 · WineMac Retina · SetMenu (#50)")
+                for author in ["NazarKaratash13", "saudi2001"] {
+                    credits.addAttribute(.link, value: "https://github.com/\(author)",
+                                         range: (credits.string as NSString).range(of: author))
+                }
+                NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+            }
             Button(t("menu.check_updates")) { Task { await model.updates.check(manual: true) } }
             Button(t("menu.whats_new")) { model.modal = .whatsNew }
         }
