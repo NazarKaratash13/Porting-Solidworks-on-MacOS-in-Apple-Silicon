@@ -143,6 +143,9 @@ class FrameEdgeTests(unittest.TestCase):
         self.assertIn("if (is_frame_size_drag( get_capture() )) return TRUE;", patch)
         self.assertIn("if (get_capture() == hwnd && (handle || !is_frame_size_drag( hwnd )))", patch)
         self.assertIn("is_frame_size_drag( hwnd ) && !get_capture())\n+            set_capture_window( hwnd, GUI_INMOVESIZE, NULL );", patch)
+        self.assertNotIn("static HWND sized_window", patch)
+        self.assertIn("hwnd == get_user_thread_info()->sized_window", body)
+        self.assertIn("info->sized_window = 0;\n         sys_command_size_move( hwnd, wparam );\n+        info->sized_window = previous;", patch)
         self.assertIn("syscommand == SC_SIZE && frame_edges_enabled()", patch)
         self.assertIn("sized_window = 0;\n     set_capture_window( 0, GUI_INMOVESIZE", patch)
 
