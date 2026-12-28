@@ -9,7 +9,7 @@
  #include "ntgdi_private.h"
  #include "ntuser_private.h"
  #include "wine/server.h"
-@@ -668,6 +670,40 @@ static BOOL on_bottom_border( int hit )
+@@ -668,6 +670,48 @@ static BOOL on_bottom_border( int hit )
      return hit == HTBOTTOM || hit == HTBOTTOMLEFT || hit == HTBOTTOMRIGHT;
  }
  
@@ -35,6 +35,14 @@
 +    return enabled;
 +}
 +
++/* Only a mouse resize in the opt-in SC_SIZE loop may keep a menu reset
++ * from releasing capture. Do not take it from another window. */
++BOOL is_frame_size_drag( HWND hwnd )
++{
++    return hwnd && hwnd == sized_window && is_current_thread_window( hwnd ) &&
++           is_window_enabled( hwnd ) && (NtUserGetKeyState( VK_LBUTTON ) & 0x8000);
++}
++
 +/* Returns TRUE if the window that is being sized by this thread has the capture now. */
 +BOOL keep_size_capture(void)
 +{
@@ -50,7 +58,7 @@
  /***********************************************************************
   *           sys_command_size_move
   *
-@@ -780,10 +816,13 @@ static void sys_command_size_move( HWND hwnd, WPARAM wparam )
+@@ -780,10 +824,13 @@ static void sys_command_size_move( HWND hwnd, WPARAM wparam )
      send_message( hwnd, WM_ENTERSIZEMOVE, 0, 0 );
      set_capture_window( hwnd, GUI_INMOVESIZE, NULL );
  
@@ -64,7 +72,7 @@
          if (!NtUserGetMessage( &msg, 0, 0, 0 )) break;
          if (NtUserCallMsgFilter( &msg, MSGF_SIZE )) continue;
  
-@@ -893,6 +932,7 @@ static void sys_command_size_move( HWND hwnd, WPARAM wparam )
+@@ -893,6 +940,7 @@ static void sys_command_size_move( HWND hwnd, WPARAM wparam )
      if (moved && !drag_full_windows)
          draw_moving_frame( parent, hdc, &sizing_rect, thickframe );
  
@@ -82,6 +90,15 @@
      return set_capture_window( 0, 0, &previous );
  }
  
+--- a/dlls/win32u/menu.c
++++ b/dlls/win32u/menu.c
+@@ -712,3 +712,5 @@ BOOL set_window_menu( HWND hwnd, HMENU handle )
+     hwnd = get_full_window_handle( hwnd );
+-    if (get_capture() == hwnd)
++    /* SOLIDWORKS resets the menu to NULL during WM_SIZE. Dropping capture
++     * here loses outward motion before the sizing loop can reclaim it. */
++    if (get_capture() == hwnd && (handle || !is_frame_size_drag( hwnd )))
+         set_capture_window( 0, GUI_INMENUMODE, NULL );  /* release the capture */
 --- a/dlls/win32u/message.c
 +++ b/dlls/win32u/message.c
 @@ -25,6 +25,8 @@
@@ -221,10 +238,11 @@
      if (!msg->hwnd || !is_current_thread_window( msg->hwnd ))
 --- a/dlls/win32u/win32u_private.h
 +++ b/dlls/win32u/win32u_private.h
-@@ -67,6 +67,7 @@ extern void window_surface_set_layered( struct window_surface *surface, COLORREF
+@@ -67,6 +67,8 @@ extern void window_surface_set_layered( struct window_surface *surface, COLORREF
  
  /* defwnd.c */
  extern BOOL adjust_window_rect( RECT *rect, DWORD style, BOOL menu, DWORD ex_style, UINT dpi );
++extern BOOL is_frame_size_drag( HWND hwnd );
 +extern BOOL keep_size_capture(void);
  extern LRESULT default_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam,
                                      BOOL ansi );
