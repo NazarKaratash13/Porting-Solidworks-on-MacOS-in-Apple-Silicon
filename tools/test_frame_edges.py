@@ -135,15 +135,16 @@ class FrameEdgeTests(unittest.TestCase):
 
     def test_sized_window_keeps_the_capture(self):
         source = added_lines()
-        body = function(source, "keep_size_capture")
-        self.assertLess(body.index("VK_LBUTTON"), body.index("set_capture_window"))
-        self.assertLess(body.index("is_window_enabled"), body.index("set_capture_window"))
-        # Set only for SC_SIZE with the variable, and cleared before the loop's own release.
+        body = function(source, "is_frame_size_drag")
+        for condition in ("is_current_thread_window", "is_window_enabled", "VK_LBUTTON"):
+            self.assertIn(condition, body)
+        self.assertNotIn("set_capture_window", body)
         patch = PATCH.read_text()
-        self.assertRegex(patch, r"\+ +if \(syscommand == SC_SIZE && frame_edges_enabled\(\)\) sized_window = hwnd;")
-        self.assertRegex(patch, r"\+ +if \(sized_window && !get_capture\(\)\) keep_size_capture\(\);\n +if \(!NtUserGetMessage")
-        self.assertRegex(patch, r"\+ +sized_window = 0;\n +set_capture_window\( 0, GUI_INMOVESIZE")
-        self.assertRegex(patch, r"\+ +if \(keep_size_capture\(\)\) return TRUE;[^\n]*\n +return set_capture_window\( 0, 0, &previous \)")
+        self.assertIn("if (is_frame_size_drag( get_capture() )) return TRUE;", patch)
+        self.assertIn("if (get_capture() == hwnd && (handle || !is_frame_size_drag( hwnd )))", patch)
+        self.assertIn("is_frame_size_drag( hwnd ) && !get_capture())\n+            set_capture_window( hwnd, GUI_INMOVESIZE, NULL );", patch)
+        self.assertIn("syscommand == SC_SIZE && frame_edges_enabled()", patch)
+        self.assertIn("sized_window = 0;\n     set_capture_window( 0, GUI_INMOVESIZE", patch)
 
     def test_patch_is_built_and_switched_on(self):
         self.assertIn(f'"{PATCH.name}"', (UI / "build_win32u.py").read_text())
